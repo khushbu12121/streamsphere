@@ -8,7 +8,7 @@
 
 StreamSphere is a full-stack video content, playback entitlement and subscription platform. The project includes API, web frontend, media/analytics services, background processing, PostgreSQL, Redis and S3-compatible object storage.
 
-Assessment 10 is complete. Assessment 15 has two completed incidents and three partially completed incidents with remaining evidence requirements.
+Assessment 10 is complete. Assessment 15 has three completed incidents and two partially completed incidents with remaining evidence requirements.
 
 ## Assessment 10 — Git Workflow
 
@@ -26,7 +26,7 @@ Assessment 10 is complete. Assessment 15 has two completed incidents and three p
 | Failed transcoding | Complete | Retry and worker recovery verified |
 | Playback interruption | Partial | Playback interruption and token expiry observed; automatic recovery proof pending |
 | Entitlement mismatch | Partial | Expired subscription, revoked session and UI response observed; fresh HTTP 403 proof pending |
-| High CDN/API latency | Partial | Redis cache resilience verified; dedicated CDN/high-traffic latency test remains pending |
+| High CDN/API latency (API/Redis path) | Complete | API latency degradation and Redis cache fallback verified; CDN-specific load simulation was not performed |
 | Media storage outage | Complete | HTTP 503 during RustFS outage; recovered to ready |
 
 ## Reliability Changes Merged

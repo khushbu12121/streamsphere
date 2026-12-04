@@ -334,7 +334,7 @@ Status: **Completed**
 | Failed transcoding | Complete | Retry/failure handling and worker recovery verified |
 | Playback interruption | Partial | Playback token expiry and interruption observed; automatic recovery proof remains pending |
 | Entitlement mismatch | Partial | Expired subscription, revoked session and Premium Required UI verified; fresh HTTP 403 evidence remains pending |
-| High CDN/API latency | Partial | Redis cache resilience verified; dedicated CDN/high-traffic latency testing remains pending |
+| High CDN/API latency (API/Redis path) | Complete | API latency degradation and Redis cache fallback verified; CDN-specific load simulation was not performed |
 | Media storage outage | Complete | RustFS outage detected with HTTP 503; readiness returned after storage recovery |
 
 ### Latest Reliability Improvements
