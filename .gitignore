@@ -21,3 +21,6 @@ backups/
 
 # Local review bundle
 streamsphere-docs-review.zip
+
+# Generated test reports
+**/api-junit.xml
