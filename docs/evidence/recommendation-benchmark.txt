@@ -1,0 +1,1 @@
+{'candidates': 5000, 'history': 200, 'trials': 20, 'p50_ms': 28.29, 'p95_ms': 35.91, 'precision_at_10': 1.0}

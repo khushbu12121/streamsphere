@@ -1,0 +1,114 @@
+# Local development / demo stack.  Usage:
+#   cp .env.example .env   (defaults below work without editing for local use)
+#   docker compose up -d --build
+#   docker compose exec api node dist/db/seed.js
+name: streamsphere
+
+x-api-env: &api-env
+  NODE_ENV: ${NODE_ENV:-development}
+  DATABASE_URL: postgres://${POSTGRES_USER:-streamsphere}:${POSTGRES_PASSWORD:-streamsphere}@postgres:5432/${POSTGRES_DB:-streamsphere}
+  REDIS_URL: redis://redis:6379
+  CACHE_ENABLED: "true"
+  QUEUE_MODE: bullmq
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-access-secret-change-me-please}
+  PLAYBACK_TOKEN_SECRET: ${PLAYBACK_TOKEN_SECRET:-dev-playback-secret-change-me-please}
+  PLAYBACK_TOKEN_TTL_SEC: ${PLAYBACK_TOKEN_TTL_SEC:-300}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret}
+  STORAGE_DRIVER: minio
+  MINIO_ENDPOINT: minio
+  MINIO_PORT: "9000"
+  MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+  MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+  MINIO_BUCKET: ${MINIO_BUCKET:-streamsphere-media}
+  WORK_DIR: /data/work
+  MEDIA_SERVICE_URL: http://analytics:8000
+  MEDIA_SERVICE_TOKEN: ${MEDIA_SERVICE_TOKEN:-dev-internal-token}
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  CORS_ORIGINS: http://localhost:3014
+  ALLOW_PRODUCTION_SEED: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-streamsphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-streamsphere}
+      POSTGRES_DB: ${POSTGRES_DB:-streamsphere}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5450:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"], interval: 5s, timeout: 3s, retries: 20 }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    ports: ["6391:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+
+  minio:
+    image: rustfs/rustfs:latest
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    volumes: [miniodata:/data]
+    ports: ["9010:9000", "9011:9001"]
+    healthcheck: { test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"], interval: 15s, timeout: 5s, start_period: 40s, retries: 10 }
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["8026:8025"]
+
+  analytics:
+    build: { context: ., dockerfile: apps/analytics/Dockerfile }
+    user: "1000:1000"
+    environment:
+      MEDIA_WORK_DIR: /data/work
+      MEDIA_SERVICE_TOKEN: ${MEDIA_SERVICE_TOKEN:-dev-internal-token}
+      FFMPEG_MODE: ${FFMPEG_MODE:-auto}
+    volumes: [mediawork:/data/work]
+    ports: ["8014:8000"]
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["sh", "-c", "node dist/db/migrate.js && node dist/server.js"]
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      analytics: { condition: service_healthy }
+    ports: ["4014:4000"]
+    stop_grace_period: 20s
+
+  worker:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node", "dist/worker/index.js"]
+    environment: *api-env
+    volumes: [mediawork:/data/work]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: { disable: true }
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1g }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { API_INTERNAL_URL: http://api:4000 }
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["3014:3000"]
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  mediawork:

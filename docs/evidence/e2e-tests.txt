@@ -1,0 +1,37 @@
+
+> @streamsphere/api@1.0.0 db:seed
+> tsx --env-file-if-exists=.env src/db/seed.ts
+
+seed complete: 16 movies, 3 series, 8 demo accounts, 40 synthetic viewers (sample media from /home/claude/streamsphere/sample-media)
+
+Running 5 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/streaming.spec.ts:5:3 › Viewer streaming journeys › premium subscriber browses, opens a title and the protected video actually plays (3.2s)
+  ✓  2 [chromium] › e2e/streaming.spec.ts:16:3 › Viewer streaming journeys › free viewer is gated from premium content, upgrades in the sandbox, then can watch (2.6s)
+  ✓  3 [chromium] › e2e/streaming.spec.ts:33:3 › Viewer streaming journeys › expired subscriber cannot replay a previously issued playback URL (1.3s)
+  ✓  4 [chromium] › e2e/streaming.spec.ts:53:3 › Staff journeys › content editor creates a draft title and sees it in the admin list (1.3s)
+  ✓  5 [chromium] › e2e/streaming.spec.ts:69:3 › Staff journeys › viewer cannot open the admin console (912ms)
+
+  5 passed (11.2s)
+
+============================================================
+FINAL LOCAL VERIFICATION — 04 DECEMBER 2026
+============================================================
+
+Environment: Windows 11 + Docker Compose
+E2E database: streamsphere_test
+
+FINAL PLAYWRIGHT RESULT:
+  Tests:    5 passed / 5
+  Failed:   0
+  Duration: 39.2 seconds
+
+  1. Premium subscriber video playback — PASS
+  2. Free viewer upgrade and playback — PASS
+  3. Expired playback URL replay rejection — PASS
+  4. Staff content creation — PASS
+  5. Viewer admin access restriction — PASS
+
+  Database isolation safety check passed.
+  Original streamsphere database restored.
+  API and worker recreated using original database.

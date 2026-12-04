@@ -1,0 +1,120 @@
+
+ RUN  v2.1.9 /home/claude/streamsphere/apps/api
+      Coverage enabled with v8
+
+ ✓ tests/playback.test.ts (17 tests) 11137ms
+   ✓ Playback authorization & streaming security > grants premium playback to an active subscriber and streams bytes with Range support 784ms
+   ✓ Playback authorization & streaming security > denies premium content to a free user (entitlement enforced server-side) and audits it 644ms
+   ✓ Playback authorization & streaming security > allows free users to watch FREE titles and FREE pilot episodes, capped at their plan quality 757ms
+   ✓ Playback authorization & streaming security > an expired subscriber cannot reuse a previously issued playback token or URL (critical scenario) 667ms
+   ✓ Playback authorization & streaming security > the expiry sweep revokes live sessions and the old token stays useless 619ms
+   ✓ Playback authorization & streaming security > a user with an already expired subscription is refused premium playback 618ms
+   ✓ Playback authorization & streaming security > rejects expired, tampered, missing and cross-session playback tokens 626ms
+   ✓ Playback authorization & streaming security > rejects tokens of revoked or ended sessions 715ms
+   ✓ Playback authorization & streaming security > enforces the concurrent stream limit per plan (Premium = 2) and lists the blocking sessions 627ms
+   ✓ Playback authorization & streaming security > idle sessions stop counting towards the limit after the idle timeout 682ms
+   ✓ Playback authorization & streaming security > serializes parallel session creation so the limit cannot be raced 709ms
+   ✓ Playback authorization & streaming security > heartbeat syncs progress, refreshes the token and rejects a different device 695ms
+   ✓ Playback authorization & streaming security > heartbeat revokes playback the moment the subscription is no longer valid 575ms
+   ✓ Playback authorization & streaming security > progress sync ignores stale updates from another device (last-writer-wins by client time) 562ms
+   ✓ Playback authorization & streaming security > unpublishing a title revokes active sessions and blocks new ones 686ms
+   ✓ Playback authorization & streaming security > revoking a device ends its sessions and prevents new playback on it 583ms
+   ✓ Playback authorization & streaming security > validates playback input 582ms
+ ✓ tests/subscriptions.test.ts (9 tests) 5970ms
+   ✓ Subscriptions, payment sandbox & entitlements > lists plans publicly 647ms
+   ✓ Subscriptions, payment sandbox & entitlements > free user upgrades with the sandbox, gets premium entitlement; retries with the same Idempotency-Key do not double charge 724ms
+   ✓ Subscriptions, payment sandbox & entitlements > declined sandbox payment returns 402 and grants nothing 715ms
+   ✓ Subscriptions, payment sandbox & entitlements > provider timeout leaves payment pending and is safely resolved by a signed webhook (idempotent) 667ms
+   ✓ Subscriptions, payment sandbox & entitlements > requires an Idempotency-Key and a valid plan 630ms
+   ✓ Subscriptions, payment sandbox & entitlements > cancel keeps access until period end, resume restores auto-renew, history records each transition 654ms
+   ✓ Subscriptions, payment sandbox & entitlements > renewal simulation extends the period from the current end date 687ms
+   ✓ Subscriptions, payment sandbox & entitlements > expiry sweep auto-renews auto_renew subscriptions with a working sandbox method and expires the rest 600ms
+   ✓ Subscriptions, payment sandbox & entitlements > support can grant, extend and expire subscriptions; viewers cannot 647ms
+ ✓ tests/media.test.ts (9 tests) 6371ms
+   ✓ Media upload, processing jobs and retry safety > initiate -> upload -> complete -> processed -> publishable 912ms
+   ✓ Media upload, processing jobs and retry safety > duplicate completion requests create exactly one processing job 730ms
+   ✓ Media upload, processing jobs and retry safety > a second active job for the same asset is rejected (DB-enforced) and reprocess works once idle 697ms
+   ✓ Media upload, processing jobs and retry safety > re-running a succeeded job is a no-op (idempotent worker) 614ms
+   ✓ Media upload, processing jobs and retry safety > rejects unsupported types, oversized files and non-video bytes 649ms
+   ✓ Media upload, processing jobs and retry safety > failed uploads: complete without bytes, bytes larger than declared, wrong target 659ms
+   ✓ Media upload, processing jobs and retry safety > invalid media detected by the media service fails permanently without retries 624ms
+   ✓ Media upload, processing jobs and retry safety > transient failures are retried up to max_attempts, then an operator can retry the failed job 780ms
+   ✓ Media upload, processing jobs and retry safety > only media roles can upload; job list exposes status counts 699ms
+ ✓ tests/catalog.test.ts (11 tests) 945ms
+ ✓ tests/insights.test.ts (10 tests) 1270ms
+ ✓ tests/auth.test.ts (20 tests) 2422ms
+   ✓ Authentication, refresh rotation & RBAC > changing password requires the current password and revokes other sessions 358ms
+ ✓ tests/library.test.ts (4 tests) 969ms
+
+ Test Files  7 passed (7)
+      Tests  80 passed (80)
+   Start at  18:02:34
+   Duration  34.56s (transform 345ms, setup 16ms, collect 3.39s, tests 29.08s, environment 1ms, prepare 353ms)
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   85.57 |    76.74 |   88.18 |   85.57 |
+ src               |   65.82 |       80 |      40 |   65.82 |
+  app.ts           |   94.54 |    85.71 |      50 |   94.54 | 86-88
+  server.ts        |       0 |        0 |       0 |       0 | 1-26
+ src/db            |   93.52 |    82.75 |     100 |   93.52 |
+  migrate.ts       |   67.56 |    57.14 |     100 |   67.56 | 30-39,48-49
+  seed.ts          |   98.09 |    86.27 |     100 |   98.09 | 253-254,261-262
+ src/lib           |   80.37 |    71.06 |   86.53 |   80.37 |
+  artwork.ts       |   95.23 |    46.15 |     100 |   95.23 | 34-35
+  audit.ts         |   82.35 |     87.5 |     100 |   82.35 | 21-23
+  config.ts        |    91.3 |       50 |     100 |    91.3 | 47-50
+  db.ts            |     100 |    76.92 |     100 |     100 | 4-5,32
+  email.ts         |   54.16 |       40 |     100 |   54.16 | 12,27-36
+  entitlements.ts  |     100 |       70 |     100 |     100 | 36
+  errors.ts        |     100 |      100 |    87.5 |     100 |
+  http.ts          |     100 |      100 |     100 |     100 |
+  logger.ts        |     100 |        0 |     100 |     100 | 5
+  mediaService.ts  |   91.66 |       70 |     100 |   91.66 | 22-23
+  metrics.ts       |     100 |      100 |     100 |     100 |
+  ...entSandbox.ts |     100 |    84.61 |     100 |     100 | 21,41
+  permissions.ts   |     100 |      100 |     100 |     100 |
+  queue.ts         |   62.85 |    85.71 |      50 |   62.85 | 19-21,36-41,47-50
+  redis.ts         |   45.94 |    23.07 |      75 |   45.94 | ...24,33-38,43-45
+  storage.ts       |   42.64 |    71.42 |   72.72 |   42.64 | 30-31,43-45,61-94
+ src/middleware    |   91.42 |       75 |     100 |   91.42 |
+  auth.ts          |     100 |       84 |     100 |     100 | 29,38,52
+  error.ts         |   82.35 |       70 |     100 |   82.35 | 17-19
+  rateLimit.ts     |   76.92 |       40 |     100 |   76.92 | 10,14-15
+ src/modules       |   89.17 |    77.35 |     100 |   89.17 |
+  auth.ts          |   90.56 |    70.58 |     100 |   90.56 | 91-94,114-119
+  catalog.ts       |   90.68 |    83.03 |     100 |   90.68 | ...14-315,320-325
+  insights.ts      |   89.28 |    86.95 |     100 |   89.28 | ...16-118,122-126
+  library.ts       |     100 |    86.11 |     100 |     100 | 54,70,86-88,100
+  media.ts         |   83.26 |    78.75 |     100 |   83.26 | ...36-245,250-257
+  playback.ts      |   85.18 |    71.18 |     100 |   85.18 | ...12-314,323-335
+  subscriptions.ts |   95.89 |    78.29 |     100 |   95.89 | ...75-177,272-276
+  users.ts         |   73.68 |     42.1 |     100 |   73.68 | 34-43,47-51
+ src/worker        |   56.77 |    85.18 |      25 |   56.77 |
+  index.ts         |       0 |        0 |       0 |       0 | 1-54
+  processor.ts     |   87.01 |    88.46 |   33.33 |   87.01 | 103-113
+-------------------|---------|----------|---------|---------|-------------------
+
+============================================================
+FINAL LOCAL VERIFICATION — 04 DECEMBER 2026
+============================================================
+
+Environment: Windows 11 + Docker Compose
+Database safety: Isolated streamsphere_test database
+
+FINAL API REGRESSION:
+  Test files: 7 passed / 7
+  Tests:      80 passed / 80
+  Failed:     0
+  Duration:   208.68 seconds
+
+  Authentication tests: 20 passed
+  HttpOnly refresh-cookie authentication verified.
+  Refresh token rotation and reuse detection verified.
+  Raw refresh token excluded from JSON response.
+
+  Original streamsphere database restored after testing.
+  API Docker image rebuilt.
+  API health and readiness checks passed.

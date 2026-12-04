@@ -1,0 +1,26 @@
+{
+  "name": "streamsphere",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w apps/api",
+    "dev:worker": "npm run worker -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "db:migrate": "npm run db:migrate -w apps/api",
+    "db:seed": "npm run db:seed -w apps/api",
+    "test:api": "npm test -w apps/api",
+    "test:web": "npm test -w apps/web",
+    "test:e2e": "npm run test:e2e -w apps/web",
+    "test:py": "cd apps/analytics && python3 -m pytest -q",
+    "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {}
+}

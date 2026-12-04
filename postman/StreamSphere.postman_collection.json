@@ -1,0 +1,2365 @@
+{
+  "info": {
+    "name": "StreamSphere API",
+    "description": "Core business API for StreamSphere (catalog, media, playback entitlements, subscriptions, playlists, analytics).\n\n**Authentication.** Most endpoints need `Authorization: Bearer <accessToken>` (JWT, 15 min). Obtain one via\n`POST /auth/login`. Refresh via `POST /auth/refresh` (rotating refresh token in an httpOnly cookie or body).\nThe protected media endpoint `GET /playback/stream/{sessionId}/{label}` instead uses the short-lived **playback token**\nreturned by `POST /playback/sessions` (query `token=` or `X-Playback-Token`).\n\n**Roles.** VIEWER, CONTENT_EDITOR, MEDIA_OPS, SUBSCRIPTION_SUPPORT, ADMIN. Each admin endpoint lists its permission.\n\n**Conventions.** Success: `{ \"data\": ..., \"meta\"?: {...} }`. Errors: `{ \"error\": { \"code\", \"message\", \"details\"?, \"requestId\" } }`.\nEvery response carries `X-Request-Id` (send your own to correlate logs). Lists accept `page` & `pageSize` (max 100).\nPayments require an `Idempotency-Key` header. All payments use a **sandbox** provider; no real money moves.\n\n\nRun \"Auth > POST /auth/login\" first (stores {{accessToken}}). Set {{contentId}} from a catalog response.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api/v1"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "contentId",
+      "value": ""
+    },
+    {
+      "key": "sessionId",
+      "value": ""
+    },
+    {
+      "key": "playbackToken",
+      "value": ""
+    },
+    {
+      "key": "assetId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "description": "Register a viewer account",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"new.user@example.com\",\n  \"password\": \"Passw0rd!\",\n  \"displayName\": \"New User\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/login",
+          "request": {
+            "method": "POST",
+            "description": "Log in",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"viewer@streamsphere.dev\",\n  \"password\": \"Viewer@123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const d = pm.response.json().data; if (d) { pm.collectionVariables.set('accessToken', d.accessToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh",
+          "request": {
+            "method": "POST",
+            "description": "Rotate refresh token and get a new access token (reuse of a rotated token revokes the family)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "method": "POST",
+            "description": "Revoke the current refresh token",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/logout-all",
+          "request": {
+            "method": "POST",
+            "description": "Revoke all tokens and playback sessions for the user",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout-all"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "request": {
+            "method": "GET",
+            "description": "Current user",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /auth/me",
+          "request": {
+            "method": "PATCH",
+            "description": "Update profile",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /auth/change-password",
+          "request": {
+            "method": "POST",
+            "description": "Change password (revokes other sessions)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "change-password"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "GET /catalog/home",
+          "request": {
+            "method": "GET",
+            "description": "Home rails (featured",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/catalog/home",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "catalog",
+                "home"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /catalog/genres",
+          "request": {
+            "method": "GET",
+            "description": "List genres with title counts",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/catalog/genres",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "catalog",
+                "genres"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /catalog/categories",
+          "request": {
+            "method": "GET",
+            "description": "List categories",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/catalog/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "catalog",
+                "categories"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /catalog/content",
+          "request": {
+            "method": "GET",
+            "description": "Browse/search published movies & series",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/catalog/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "catalog",
+                "content"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "genre",
+                  "value": "sci-fi",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "originals",
+                  "disabled": true
+                },
+                {
+                  "key": "tier",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /catalog/content/{idOrSlug}",
+          "request": {
+            "method": "GET",
+            "description": "Title detail (episodes for series; favorite/progress when authenticated)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/catalog/content/neon-monsoon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "catalog",
+                "content",
+                "neon-monsoon"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Catalog",
+      "item": [
+        {
+          "name": "GET /admin/catalog/content",
+          "request": {
+            "method": "GET",
+            "description": "List all content incl. drafts (permission: content:read-drafts)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/content",
+          "request": {
+            "method": "POST",
+            "description": "Create movie/series/episode (permission: content:write)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/catalog/content/{id}",
+          "request": {
+            "method": "GET",
+            "description": "Admin detail incl. assets & episodes",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/catalog/content/{id}",
+          "request": {
+            "method": "PATCH",
+            "description": "Update metadata (optimistic concurrency via version)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"title\": \"The Longest Platform\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /admin/catalog/content/{id}",
+          "request": {
+            "method": "DELETE",
+            "description": "Delete an unpublished title",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/content/{id}/publish",
+          "request": {
+            "method": "POST",
+            "description": "Publish (requires READY media; series need ≥1 playable episode) — permission: content:publish",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}",
+                "publish"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/content/{id}/unpublish",
+          "request": {
+            "method": "POST",
+            "description": "Unpublish (revokes active playback sessions)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}/unpublish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}",
+                "unpublish"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/content/{id}/archive",
+          "request": {
+            "method": "POST",
+            "description": "Archive",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/content/{{contentId}}/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "content",
+                "{{contentId}}",
+                "archive"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/genres",
+          "request": {
+            "method": "POST",
+            "description": "Create genre (permission: taxonomy:write)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Musical\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/genres",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "genres"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/catalog/genres/{id}",
+          "request": {
+            "method": "PATCH",
+            "description": "Rename genre",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/genres/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "genres",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /admin/catalog/genres/{id}",
+          "request": {
+            "method": "DELETE",
+            "description": "Delete genre",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/genres/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "genres",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/catalog/categories",
+          "request": {
+            "method": "POST",
+            "description": "Create category",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Festivals\",\n  \"description\": \"Festival picks\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "categories"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/catalog/categories/{id}",
+          "request": {
+            "method": "PATCH",
+            "description": "Update category",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/categories/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "categories",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /admin/catalog/categories/{id}",
+          "request": {
+            "method": "DELETE",
+            "description": "Delete category",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/catalog/categories/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "catalog",
+                "categories",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Media",
+      "item": [
+        {
+          "name": "POST /media/uploads",
+          "request": {
+            "method": "POST",
+            "description": "Initiate an upload (permission: media:upload). Validates type/size and reserves a storage key.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentId\": \"2c8f...\",\n  \"filename\": \"halcyon.mp4\",\n  \"mimeType\": \"video/mp4\",\n  \"sizeBytes\": 1511628\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/uploads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "uploads"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PUT /media/uploads/{id}/file",
+          "request": {
+            "method": "PUT",
+            "description": "Upload bytes (streamed, size-capped, SHA-256 hashed, magic-byte sniffed)",
+            "header": [],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "sample-media/sample-aurora.mp4"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/uploads/{{contentId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "uploads",
+                "{{contentId}}",
+                "file"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /media/uploads/{id}/complete",
+          "request": {
+            "method": "POST",
+            "description": "Complete upload and enqueue processing (idempotent — repeated calls return the same job)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/uploads/{{contentId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "uploads",
+                "{{contentId}}",
+                "complete"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /media/assets",
+          "request": {
+            "method": "GET",
+            "description": "List assets (permission: media:read)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/assets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "assets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "contentId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /media/assets/{id}",
+          "request": {
+            "method": "GET",
+            "description": "Asset detail with renditions and jobs",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/assets/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "assets",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /media/assets/{id}/reprocess",
+          "request": {
+            "method": "POST",
+            "description": "Create a new processing job (permission: jobs:manage). 409 DUPLICATE_JOB if one is active.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/assets/{{contentId}}/reprocess",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "assets",
+                "{{contentId}}",
+                "reprocess"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /media/jobs",
+          "request": {
+            "method": "GET",
+            "description": "List processing jobs with status counts in meta.stats",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /media/jobs/{id}",
+          "request": {
+            "method": "GET",
+            "description": "Job detail",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/jobs/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "jobs",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /media/jobs/{id}/retry",
+          "request": {
+            "method": "POST",
+            "description": "Retry a FAILED job (permission: jobs:manage)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/jobs/{{contentId}}/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "jobs",
+                "{{contentId}}",
+                "retry"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /media/jobs/{id}/cancel",
+          "request": {
+            "method": "POST",
+            "description": "Cancel a QUEUED job",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/jobs/{{contentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "jobs",
+                "{{contentId}}",
+                "cancel"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /media/images",
+          "request": {
+            "method": "POST",
+            "description": "Upload poster/backdrop image (JPEG/PNG/WebP ≤5MB, permission: content:write)",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /media/images/{name}",
+          "request": {
+            "method": "GET",
+            "description": "Public artwork image",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images/example.jpg",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "example.jpg"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /media/thumbnails/{assetId}",
+          "request": {
+            "method": "GET",
+            "description": "Asset thumbnail (JPEG)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/thumbnails/{{assetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "thumbnails",
+                "{{assetId}}"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /media/artwork/{slug}/{kind}",
+          "request": {
+            "method": "GET",
+            "description": "Procedurally generated SVG poster/backdrop",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/artwork/neon-monsoon/poster.svg",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "artwork",
+                "neon-monsoon",
+                "poster.svg"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Playback",
+      "item": [
+        {
+          "name": "POST /playback/sessions",
+          "request": {
+            "method": "POST",
+            "description": "Authorize playback — checks publication, media readiness, subscription entitlement, device ownership and concurrent-stream limit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentId\": \"55582a66-c91a-4366-bf1e-21fee3182e91\",\n  \"deviceId\": \"device-laptop-001\",\n  \"deviceName\": \"Chrome on macOS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playback/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "sessions"
+              ],
+              "query": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const d = pm.response.json().data; if (d) { pm.collectionVariables.set('sessionId', d.sessionId); pm.collectionVariables.set('playbackToken', d.token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /playback/sessions",
+          "request": {
+            "method": "GET",
+            "description": "My recent playback sessions",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "sessions"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /playback/sessions/{id}/heartbeat",
+          "request": {
+            "method": "POST",
+            "description": "Sync progress, re-check entitlement, refresh playback token (every 30 s)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"positionSec\": 42.5,\n  \"durationSec\": 5400,\n  \"clientTs\": \"2026-12-03T12:00:00Z\",\n  \"deviceId\": \"device-laptop-001\",\n  \"playing\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playback/sessions/{{contentId}}/heartbeat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "sessions",
+                "{{contentId}}",
+                "heartbeat"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /playback/sessions/{id}/end",
+          "request": {
+            "method": "POST",
+            "description": "End a session (optionally with final progress)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/sessions/{{contentId}}/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "sessions",
+                "{{contentId}}",
+                "end"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /playback/stream/{sessionId}/{label}",
+          "request": {
+            "method": "GET",
+            "description": "Protected media bytes. Every request (incl. each Range request) re-validates token, session, device binding and CURRENT entitlement.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/stream/{{sessionId}}/720p",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "stream",
+                "{{sessionId}}",
+                "720p"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{playbackToken}}",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT /playback/progress/{contentId}",
+          "request": {
+            "method": "PUT",
+            "description": "Sync progress outside a session (last-writer-wins by clientTs)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playback/progress/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "progress",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /playback/progress/{contentId}",
+          "request": {
+            "method": "DELETE",
+            "description": "Remove from continue watching",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/progress/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "progress",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /playback/continue-watching",
+          "request": {
+            "method": "GET",
+            "description": "In-progress titles",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/continue-watching",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "continue-watching"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /playback/history",
+          "request": {
+            "method": "GET",
+            "description": "Watch history",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /playback/history",
+          "request": {
+            "method": "DELETE",
+            "description": "Clear watch history",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /playback/devices",
+          "request": {
+            "method": "GET",
+            "description": "My devices",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "devices"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /playback/devices/{id}/revoke",
+          "request": {
+            "method": "POST",
+            "description": "Sign a device out of playback (revokes its sessions)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/devices/{{contentId}}/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "devices",
+                "{{contentId}}",
+                "revoke"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /playback/devices/{id}/restore",
+          "request": {
+            "method": "POST",
+            "description": "Re-allow a revoked device",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playback/devices/{{contentId}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playback",
+                "devices",
+                "{{contentId}}",
+                "restore"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Library",
+      "item": [
+        {
+          "name": "GET /library/favorites",
+          "request": {
+            "method": "GET",
+            "description": "My List",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "favorites"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PUT /library/favorites/{contentId}",
+          "request": {
+            "method": "PUT",
+            "description": "Add to My List (idempotent)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/favorites/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "favorites",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /library/favorites/{contentId}",
+          "request": {
+            "method": "DELETE",
+            "description": "Remove from My List",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/favorites/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "favorites",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /library/playlists",
+          "request": {
+            "method": "GET",
+            "description": "My playlists",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /library/playlists",
+          "request": {
+            "method": "POST",
+            "description": "Create playlist",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Weekend Sci-Fi\",\n  \"description\": \"Space and signals\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /library/playlists/{id}",
+          "request": {
+            "method": "GET",
+            "description": "Playlist with items (404 for other users' playlists)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /library/playlists/{id}",
+          "request": {
+            "method": "PATCH",
+            "description": "Rename/describe",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /library/playlists/{id}",
+          "request": {
+            "method": "DELETE",
+            "description": "Delete playlist",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /library/playlists/{id}/items",
+          "request": {
+            "method": "POST",
+            "description": "Add title",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentId\": \"55582a66-c91a-4366-bf1e-21fee3182e91\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}",
+                "items"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /library/playlists/{id}/items/{contentId}",
+          "request": {
+            "method": "DELETE",
+            "description": "Remove title",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}/items/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}",
+                "items",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PUT /library/playlists/{id}/order",
+          "request": {
+            "method": "PUT",
+            "description": "Reorder (must contain exactly the playlist items)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentIds\": [\n    \"...\",\n    \"...\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/library/playlists/{{contentId}}/order",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "library",
+                "playlists",
+                "{{contentId}}",
+                "order"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Subscriptions",
+      "item": [
+        {
+          "name": "GET /subscriptions/plans",
+          "request": {
+            "method": "GET",
+            "description": "Plans",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "plans"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /subscriptions/me",
+          "request": {
+            "method": "GET",
+            "description": "Current entitlement and latest subscription",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "me"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /subscriptions/me/history",
+          "request": {
+            "method": "GET",
+            "description": "Subscription events and payments",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/me/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "me",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /subscriptions/checkout",
+          "request": {
+            "method": "POST",
+            "description": "Subscribe via the payment SANDBOX (idempotent per Idempotency-Key)",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planCode\": \"PREMIUM_MONTHLY\",\n  \"paymentMethod\": \"pm_sandbox_success\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "checkout"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /subscriptions/renew",
+          "request": {
+            "method": "POST",
+            "description": "Renewal simulation (extends from current period end)",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentMethod\": \"pm_sandbox_success\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/renew",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "renew"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /subscriptions/cancel",
+          "request": {
+            "method": "POST",
+            "description": "Cancel (access continues until period end)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "cancel"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /subscriptions/resume",
+          "request": {
+            "method": "POST",
+            "description": "Resume a cancelled subscription before it ends",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/subscriptions/resume",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "subscriptions",
+                "resume"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /payments/webhook",
+          "request": {
+            "method": "POST",
+            "description": "Sandbox provider webhook (HMAC-SHA256 signature in X-Sandbox-Signature `t=<unix>,v1=<hex>`; idempotent by event id)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_001\",\n  \"type\": \"payment.succeeded\",\n  \"data\": {\n    \"paymentId\": \"...\",\n    \"providerRef\": \"sbx_ch_123\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "webhook"
+              ],
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Support",
+      "item": [
+        {
+          "name": "GET /admin/subscriptions",
+          "request": {
+            "method": "GET",
+            "description": "Search subscriptions (permission: subscriptions:manage)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/subscriptions/grant",
+          "request": {
+            "method": "POST",
+            "description": "Grant a complimentary subscription",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"...\",\n  \"planCode\": \"PREMIUM_MONTHLY\",\n  \"days\": 7,\n  \"reason\": \"Outage goodwill\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions/grant",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions",
+                "grant"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/subscriptions/{id}/events",
+          "request": {
+            "method": "GET",
+            "description": "Subscription event history",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions/{{contentId}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions",
+                "{{contentId}}",
+                "events"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/subscriptions/{id}/extend",
+          "request": {
+            "method": "POST",
+            "description": "Extend by N days",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"days\": 3,\n  \"reason\": \"Billing issue\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions/{{contentId}}/extend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions",
+                "{{contentId}}",
+                "extend"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/subscriptions/{id}/expire",
+          "request": {
+            "method": "POST",
+            "description": "Expire now (demo/incident drill) — revokes the user's playback sessions",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions/{{contentId}}/expire",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions",
+                "{{contentId}}",
+                "expire"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/subscriptions/{id}/cancel",
+          "request": {
+            "method": "POST",
+            "description": "Cancel on behalf of the user",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/subscriptions/{{contentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "subscriptions",
+                "{{contentId}}",
+                "cancel"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/playback/sessions",
+          "request": {
+            "method": "GET",
+            "description": "Playback sessions (permission: sessions:manage)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/playback/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "playback",
+                "sessions"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/playback/sessions/{id}/revoke",
+          "request": {
+            "method": "POST",
+            "description": "Revoke a playback session",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Suspected account sharing\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/playback/sessions/{{contentId}}/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "playback",
+                "sessions",
+                "{{contentId}}",
+                "revoke"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/users",
+          "request": {
+            "method": "GET",
+            "description": "Users (permission: users:read)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/users",
+          "request": {
+            "method": "POST",
+            "description": "Create staff/user account (permission: users:manage)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"new.editor@streamsphere.dev\",\n  \"displayName\": \"New Editor\",\n  \"role\": \"CONTENT_EDITOR\",\n  \"password\": \"Editor@123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/users/{id}",
+          "request": {
+            "method": "GET",
+            "description": "User 360 (entitlement",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/users/{id}",
+          "request": {
+            "method": "PATCH",
+            "description": "Change role/status (permission: users:manage) — invalidates existing tokens",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"MEDIA_OPS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{contentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{contentId}}"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Insights",
+      "item": [
+        {
+          "name": "GET /recommendations",
+          "request": {
+            "method": "GET",
+            "description": "Personalized ranking from the FastAPI service; popularity fallback for new/anonymous users or when the service is unavailable",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recommendations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recommendations"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "12",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /admin/analytics/overview",
+          "request": {
+            "method": "GET",
+            "description": "KPIs + viewing analytics (permission: analytics:read); degraded=true if the analytics service is down",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/analytics/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "analytics",
+                "overview"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/audit",
+          "request": {
+            "method": "GET",
+            "description": "Audit log (permission: audit:read)",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "severity",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/emails",
+          "request": {
+            "method": "GET",
+            "description": "Development email outbox",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/emails",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "emails"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "GET /admin/system/status",
+          "request": {
+            "method": "GET",
+            "description": "Dependency health (DB",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/system/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "system",
+                "status"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/maintenance/sweep",
+          "request": {
+            "method": "POST",
+            "description": "Run the subscription expiry/auto-renew sweep now",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/maintenance/sweep",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "maintenance",
+                "sweep"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "POST /admin/maintenance/recover-jobs",
+          "request": {
+            "method": "POST",
+            "description": "Re-queue jobs stuck in RUNNING (worker crash recovery)",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"olderThanMinutes\": 30\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/maintenance/recover-jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "maintenance",
+                "recover-jobs"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

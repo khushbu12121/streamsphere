@@ -1,0 +1,7 @@
+# Changes to playback security, entitlements and migrations require a security-aware reviewer.
+/apps/api/src/modules/playback.ts      @streamsphere/media-security
+/apps/api/src/lib/entitlements.ts      @streamsphere/media-security
+/apps/api/src/modules/media.ts         @streamsphere/media-security
+/apps/api/src/db/migrations/           @streamsphere/backend-leads
+/apps/analytics/                       @streamsphere/media-platform
+/.github/                              @streamsphere/devops

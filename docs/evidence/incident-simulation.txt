@@ -1,0 +1,84 @@
+﻿STREAMSPHERE — INCIDENT SIMULATION 1
+Date: 04 December 2026
+Scenario: Failed transcoding / analytics service outage
+Environment: Local Docker Compose; isolated database: streamsphere_test
+
+1. Stopped the analytics service to simulate a media-processing dependency outage.
+2. Triggered media processing. The worker encountered "Media service unavailable"; the job exhausted its initial 3 attempts and became FAILED.
+3. Restarted analytics. The service initially failed because it could not create /data/work/.jobs (PermissionError).
+4. Corrected shared-volume permissions for UID/GID 1000 and verified a write test (WRITE_OK). Analytics health returned to healthy.
+5. Retried the failed job through the media-operations API.
+6. Verified successful recovery in the test database.
+
+Final result:
+Job ID: b9a6fcaf-cdc0-4c1a-8d95-58057142833c
+Asset ID: 745149c2-b42f-4f32-a9ba-bc397fbc4935
+Final job status: SUCCEEDED
+Final attempts: 7/9
+Final asset status: READY
+Analytics health: healthy
+
+Outcome: Outage, retry exhaustion, permission-related recovery blocker, and successful operator-initiated recovery were demonstrated. The simulation used streamsphere_test; the main streamsphere database was not used for the incident test.
+
+STREAMSPHERE — INCIDENT SIMULATION 2
+Date: 04 December 2026
+Scenario: Playback interruption due to expired playback token
+Environment: Local Docker Compose; streamsphere_test
+
+1. Configured PLAYBACK_TOKEN_TTL_SEC=10 for the isolated test environment.
+2. Verified viewer account with an active PREMIUM_MONTHLY subscription.
+3. Started Iron Raga playback.
+4. Identified the actual heartbeat endpoint:
+   POST /api/v1/playback/sessions/{sessionId}/heartbeat
+5. Blocked heartbeat requests using Edge DevTools Request Conditions.
+6. Confirmed multiple heartbeat requests were blocked.
+7. After token expiry, triggered a new media request.
+8. Verified HTTP 401 and response code PLAYBACK_TOKEN_EXPIRED.
+9. Response message: Playback token has expired.
+
+Final result:
+Heartbeat blocking: Verified
+Blocked requests: 9 (observed)
+Media response: HTTP 401
+Error code: PLAYBACK_TOKEN_EXPIRED
+Playback: Interrupted
+Automatic recovery: Not verified; heartbeat remained intentionally blocked.
+
+Outcome: Playback interruption and expired-token handling successfully reproduced using the isolated test database. Main database was not used.
+
+STREAMSPHERE — INCIDENT SIMULATION 3
+Date: 04 December 2026
+Scenario: Subscription entitlement mismatch
+Environment: Local Docker Compose; streamsphere_test
+
+Test account: viewer@streamsphere.dev
+Plan: PREMIUM_MONTHLY
+Subscription ID: 9f4b6c08-cff1-45c9-b769-8f367cc513e5
+
+1. Confirmed the viewer had an ACTIVE subscription and valid entitlement.
+2. Started a playback session.
+3. Used the SUBSCRIPTION_SUPPORT account to execute Expire now.
+4. Verified subscription status changed from ACTIVE to EXPIRED.
+5. Verified entitlement_live became false.
+6. Verified subscription event EXPIRED_BY_SUPPORT.
+7. Verified active playback session was REVOKED.
+8. Verified revoke_reason = SUBSCRIPTION_EXPIRED.
+
+Final result:
+Subscription: EXPIRED
+Entitlement: false
+Support event: EXPIRED_BY_SUPPORT
+Playback session: REVOKED
+Revocation reason: SUBSCRIPTION_EXPIRED
+
+Outcome: Support-triggered subscription expiry and immediate active-session revocation successfully demonstrated in the isolated test database. Fresh playback denial response still requires separate HTTP verification.
+
+INCIDENT 3 — ADDITIONAL FRONTEND VERIFICATION
+Date: 04 December 2026
+
+After support-triggered subscription expiry:
+- The viewer playback page displayed "Premium required".
+- The page stated that a Premium subscription is required to watch the title.
+- Database verification independently confirmed EXPIRED subscription status, false entitlement, and a REVOKED playback session with reason SUBSCRIPTION_EXPIRED.
+
+Note: The frontend denial state was observed. A separate fresh playback API response with HTTP 403 / ENTITLEMENT_REQUIRED was not captured, so that exact HTTP result is not claimed here.

@@ -1,0 +1,23 @@
+node_modules/
+.next/
+dist/
+coverage/
+.data/
+*.log
+.env
+.env.*
+!.env.example
+**/__pycache__/
+.pytest_cache/
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/tsconfig.tsbuildinfo
+backups/
+
+# Generated coverage artifacts
+.coverage
+**/.coverage
+
+
+# Local review bundle
+streamsphere-docs-review.zip

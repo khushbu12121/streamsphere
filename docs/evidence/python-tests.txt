@@ -1,0 +1,39 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/claude/streamsphere/apps/analytics
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.15.1, platformdirs-4.13.5, cov-7.1.0
+collected 28 items
+
+tests/test_analytics.py ...                                              [ 10%]
+tests/test_benchmark.py .                                                [ 14%]
+tests/test_media.py .................                                    [ 75%]
+tests/test_recommend.py .......                                          [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.18-final-0 _______________
+
+Name               Stmts   Miss  Cover
+--------------------------------------
+app/__init__.py        0      0   100%
+app/analytics.py      26      0   100%
+app/config.py         15      1    93%
+app/errors.py          9      0   100%
+app/main.py           76      9    88%
+app/media.py         235     31    87%
+app/recommend.py      54      1    98%
+app/schemas.py        90      0   100%
+--------------------------------------
+TOTAL                505     42    92%
+============================== 28 passed in 2.08s ==============================
+
+============================================================
+FINAL LOCAL VERIFICATION - 04 DECEMBER 2026
+============================================================
+
+Python test suite:
+  Tests: 28 passed / 28
+  Failed: 0
+
+Execution: Linux test container launched from Windows host.

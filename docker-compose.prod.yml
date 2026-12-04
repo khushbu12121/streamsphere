@@ -1,0 +1,61 @@
+# Production override (NOT deployed by this project - template for later):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d --build
+# - Only the reverse proxy is published (80/443). Postgres, Redis, MinIO and internal services are NOT exposed.
+# - All secrets come from .env (see .env.example); the app refuses to start with dev secrets in production.
+# - Resource limits protect the host from runaway transcoding.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+  minio:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+  mailpit:
+    profiles: ["dev-only"]
+  analytics:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "2.0", memory: 2g } } }
+  api:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      NODE_ENV: production
+      ALLOW_PRODUCTION_SEED: "false"
+      SMTP_HOST: ${SMTP_HOST:-}
+      CORS_ORIGINS: https://${PUBLIC_DOMAIN}
+    deploy: { resources: { limits: { cpus: "1.0", memory: 768m } } }
+  worker:
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      NODE_ENV: production
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+    deploy: { resources: { limits: { cpus: "2.0", memory: 2g } } }
+  web:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "1.0", memory: 512m } } }
+  proxy:
+    image: nginx:1.27-alpine
+    depends_on: [web, api]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx/certs:/etc/nginx/certs:ro
+    restart: unless-stopped
+    logging: *logging

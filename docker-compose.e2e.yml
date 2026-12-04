@@ -1,0 +1,7 @@
+services:
+  api:
+    environment:
+      DATABASE_URL: ${E2E_DATABASE_URL:?E2E_DATABASE_URL must be set in .env}
+  worker:
+    environment:
+      DATABASE_URL: ${E2E_DATABASE_URL:?E2E_DATABASE_URL must be set in .env}

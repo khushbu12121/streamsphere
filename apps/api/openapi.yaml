@@ -1,0 +1,558 @@
+openapi: 3.0.3
+info:
+  title: StreamSphere API
+  version: 1.0.0
+  description: |
+    Core business API for StreamSphere (catalog, media, playback entitlements, subscriptions, playlists, analytics).
+
+    **Authentication.** Most endpoints need `Authorization: Bearer <accessToken>` (JWT, 15 min). Obtain one via
+    `POST /auth/login`. Refresh via `POST /auth/refresh` (rotating refresh token in an HttpOnly ss_refresh cookie).
+    The protected media endpoint `GET /playback/stream/{sessionId}/{label}` instead uses the short-lived **playback token**
+    returned by `POST /playback/sessions` (query `token=` or `X-Playback-Token`).
+
+    **Roles.** VIEWER, CONTENT_EDITOR, MEDIA_OPS, SUBSCRIPTION_SUPPORT, ADMIN. Each admin endpoint lists its permission.
+
+    **Conventions.** Success: `{ "data": ..., "meta"?: {...} }`. Errors: `{ "error": { "code", "message", "details"?, "requestId" } }`.
+    Every response carries `X-Request-Id` (send your own to correlate logs). Lists accept `page` & `pageSize` (max 100).
+    Payments require an `Idempotency-Key` header. All payments use a **sandbox** provider; no real money moves.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local (direct API)
+  - url: http://localhost:3000/api/v1
+    description: Local (via Next.js proxy)
+tags:
+  - name: Auth
+  - name: Catalog
+  - name: Admin Catalog
+  - name: Media
+  - name: Playback
+  - name: Library
+  - name: Subscriptions
+  - name: Support
+  - name: Insights
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    playbackToken: { type: apiKey, in: query, name: token }
+    refreshCookie: { type: apiKey, in: cookie, name: ss_refresh }
+  parameters:
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    IdPath: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 }, example: checkout-7f3c2a91 }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: ENTITLEMENT_REQUIRED }
+            message: { type: string, example: A Premium subscription is required to watch this title }
+            details: {}
+            requestId: { type: string, example: 9b2f6a1e-1c1d-4f55-9a7e-0b8f0a3d2c11 }
+    PageMeta:
+      type: object
+      properties: { page: { type: integer }, pageSize: { type: integer }, total: { type: integer }, totalPages: { type: integer } }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [VIEWER, CONTENT_EDITOR, MEDIA_OPS, SUBSCRIPTION_SUPPORT, ADMIN] }
+        permissions: { type: array, items: { type: string } }
+    AuthResult:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        accessToken: { type: string }
+        expiresIn: { type: integer, example: 900 }
+    Genre:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, slug: { type: string } }
+    Content:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [MOVIE, SERIES, EPISODE] }
+        title: { type: string, example: Neon Monsoon }
+        slug: { type: string, example: neon-monsoon }
+        synopsis: { type: string }
+        releaseYear: { type: integer, nullable: true }
+        maturityRating: { type: string }
+        tier: { type: string, enum: [FREE, PREMIUM] }
+        status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+        durationSec: { type: integer, nullable: true }
+        posterUrl: { type: string, nullable: true }
+        backdropUrl: { type: string, nullable: true }
+        cast: { type: array, items: { type: string } }
+        director: { type: string, nullable: true }
+        genres: { type: array, items: { $ref: '#/components/schemas/Genre' } }
+        category: { type: object, nullable: true }
+        featured: { type: boolean }
+        popularity: { type: integer }
+        version: { type: integer, description: Optimistic concurrency version }
+        parentId: { type: string, nullable: true }
+        seasonNumber: { type: integer, nullable: true }
+        episodeNumber: { type: integer, nullable: true }
+        hasMedia: { type: boolean }
+    ContentInput:
+      type: object
+      required: [type, title]
+      properties:
+        type: { type: string, enum: [MOVIE, SERIES, EPISODE] }
+        title: { type: string, maxLength: 200 }
+        slug: { type: string, pattern: '^[a-z0-9-]+$' }
+        synopsis: { type: string, maxLength: 4000 }
+        releaseYear: { type: integer }
+        maturityRating: { type: string }
+        tier: { type: string, enum: [FREE, PREMIUM] }
+        durationSec: { type: integer }
+        posterUrl: { type: string }
+        backdropUrl: { type: string }
+        cast: { type: array, items: { type: string } }
+        director: { type: string }
+        categoryId: { type: string, format: uuid }
+        genreIds: { type: array, items: { type: string, format: uuid } }
+        featured: { type: boolean }
+        parentId: { type: string, format: uuid, description: Required for EPISODE (must reference a SERIES) }
+        seasonNumber: { type: integer }
+        episodeNumber: { type: integer }
+      example: { type: MOVIE, title: The Long Platform, synopsis: A station master counts trains., releaseYear: 2026, tier: FREE, genreIds: [] }
+    Asset:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        contentId: { type: string, format: uuid }
+        status: { type: string, enum: [UPLOADING, UPLOADED, PROCESSING, READY, FAILED] }
+        originalFilename: { type: string }
+        sizeBytes: { type: integer, nullable: true }
+        checksumSha256: { type: string, nullable: true }
+        durationSec: { type: number, nullable: true }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        thumbnailUrl: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED] }
+        attempts: { type: integer }
+        maxAttempts: { type: integer }
+        lastError: { type: string, nullable: true }
+        result: { type: object, nullable: true }
+    PlaybackGrant:
+      type: object
+      properties:
+        sessionId: { type: string, format: uuid }
+        token: { type: string, description: Short-lived signed playback token (default 5 min) }
+        tokenExpiresAt: { type: string, format: date-time }
+        sessionExpiresAt: { type: string, format: date-time }
+        heartbeatIntervalSec: { type: integer, example: 30 }
+        resumePositionSec: { type: number }
+        renditions:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string, example: 720p }
+              url: { type: string, example: /api/v1/playback/stream/3f1c.../720p?token=eyJ... }
+    Progress:
+      type: object
+      required: [positionSec, durationSec, clientTs]
+      properties:
+        positionSec: { type: number, example: 42.5 }
+        durationSec: { type: number, example: 5400 }
+        clientTs: { type: string, format: date-time, description: Client clock; stale updates (older clientTs) are ignored }
+    Plan:
+      type: object
+      properties:
+        code: { type: string, example: PREMIUM_MONTHLY }
+        name: { type: string }
+        priceCents: { type: integer, example: 19900 }
+        currency: { type: string, example: INR }
+        maxStreams: { type: integer }
+        includesPremium: { type: boolean }
+        maxQuality: { type: string }
+    Entitlement:
+      type: object
+      properties:
+        planCode: { type: string }
+        includesPremium: { type: boolean }
+        maxStreams: { type: integer }
+        maxQuality: { type: string }
+        subscriptionStatus: { type: string, nullable: true }
+        currentPeriodEnd: { type: string, format: date-time, nullable: true }
+    Subscription:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, ACTIVE, CANCELLED, EXPIRED, PAST_DUE] }
+        autoRenew: { type: boolean }
+        currentPeriodStart: { type: string, format: date-time }
+        currentPeriodEnd: { type: string, format: date-time }
+        isEntitled: { type: boolean }
+  responses:
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: BAD_REQUEST, message: Validation failed, details: [{ path: contentId, message: Invalid uuid }], requestId: 7c1f... } }
+    Unauthorized:
+      description: Missing/invalid/expired credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: UNAUTHORIZED, message: Authentication required, requestId: 7c1f... } }
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: FORBIDDEN, message: You do not have permission to perform this action, requestId: 7c1f... } }
+    NotFound:
+      description: Not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { error: { code: NOT_FOUND, message: Content not found } } } }
+    Conflict:
+      description: State conflict / duplicate
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register a viewer account
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password, displayName], properties: { email: { type: string }, password: { type: string, minLength: 8 }, displayName: { type: string } } }, example: { email: new.user@example.com, password: Passw0rd!, displayName: New User } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/AuthResult' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Log in
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string }, password: { type: string } } }, example: { email: viewer@streamsphere.dev, password: Viewer@123 } } }
+      responses:
+        '200': { description: OK (sets httpOnly ss_refresh cookie), content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/AuthResult' } } } } } }
+        '401': { description: Invalid credentials, content: { application/json: { example: { error: { code: INVALID_CREDENTIALS, message: Invalid email or password } } } } }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: [{ refreshCookie: [] }]
+      summary: Rotate the HttpOnly refresh cookie and return a new access token
+      responses:
+        '200': { description: OK; rotates ss_refresh cookie }
+        '401': { description: REFRESH_INVALID / REFRESH_EXPIRED / REFRESH_REUSED }
+  /auth/logout:
+    post: { tags: [Auth], security: [{ refreshCookie: [] }], summary: Revoke the current refresh token using the HttpOnly cookie, responses: { '200': { description: OK } } }
+  /auth/logout-all:
+    post: { tags: [Auth], summary: Revoke all tokens and playback sessions for the user, responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Unauthorized' } } }
+  /auth/me:
+    get: { tags: [Auth], summary: Current user, responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Unauthorized' } } }
+    patch:
+      tags: [Auth]
+      summary: Update profile
+      requestBody: { content: { application/json: { schema: { type: object, properties: { displayName: { type: string }, avatarColor: { type: string, example: '#e5484d' } } } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change password (revokes other sessions)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { currentPassword: { type: string }, newPassword: { type: string } } } } } }
+      responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Unauthorized' } }
+
+  /catalog/home:
+    get: { tags: [Catalog], security: [], summary: Home rails (featured, trending, popular, recently added, genre rows), responses: { '200': { description: OK } } }
+  /catalog/genres:
+    get: { tags: [Catalog], security: [], summary: List genres with title counts, responses: { '200': { description: OK } } }
+  /catalog/categories:
+    get: { tags: [Catalog], security: [], summary: List categories, responses: { '200': { description: OK } } }
+  /catalog/content:
+    get:
+      tags: [Catalog]
+      security: []
+      summary: Browse/search published movies & series
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: q, in: query, schema: { type: string }, description: Full-text search over title, director, synopsis and cast }
+        - { name: type, in: query, schema: { type: string, enum: [MOVIE, SERIES] } }
+        - { name: genre, in: query, schema: { type: string }, example: sci-fi }
+        - { name: category, in: query, schema: { type: string }, example: originals }
+        - { name: tier, in: query, schema: { type: string, enum: [FREE, PREMIUM] } }
+        - { name: sort, in: query, schema: { type: string, enum: [recent, popular, trending, title, year], default: recent } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Content' } }, meta: { $ref: '#/components/schemas/PageMeta' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /catalog/content/{idOrSlug}:
+    get:
+      tags: [Catalog]
+      security: [{}, { bearerAuth: [] }]
+      summary: Title detail (episodes for series; favorite/progress when authenticated)
+      parameters: [{ name: idOrSlug, in: path, required: true, schema: { type: string }, example: signal-lost }]
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /admin/catalog/content:
+    get:
+      tags: [Admin Catalog]
+      summary: 'List all content incl. drafts (permission: content:read-drafts)'
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] } }, { name: q, in: query, schema: { type: string } }, { name: type, in: query, schema: { type: string } }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Forbidden' } }
+    post:
+      tags: [Admin Catalog]
+      summary: 'Create movie/series/episode (permission: content:write)'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/BadRequest' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { description: INVALID_PARENT } }
+  /admin/catalog/content/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get: { tags: [Admin Catalog], summary: Admin detail incl. assets & episodes, responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch:
+      tags: [Admin Catalog]
+      summary: Update metadata (optimistic concurrency via version)
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/ContentInput' }, { type: object, required: [version], properties: { version: { type: integer } } }] }, example: { version: 1, title: The Longest Platform } } } }
+      responses:
+        '200': { description: OK }
+        '409': { description: VERSION_CONFLICT, content: { application/json: { example: { error: { code: VERSION_CONFLICT, message: This title was modified by someone else. Reload and try again., details: { currentVersion: 3 } } } } } }
+    delete: { tags: [Admin Catalog], summary: Delete an unpublished title, responses: { '204': { description: Deleted }, '409': { description: CONTENT_PUBLISHED } } }
+  /admin/catalog/content/{id}/publish:
+    post:
+      tags: [Admin Catalog]
+      summary: 'Publish (requires READY media; series need ≥1 playable episode) — permission: content:publish'
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses: { '200': { description: OK }, '422': { description: NOT_PUBLISHABLE } }
+  /admin/catalog/content/{id}/unpublish:
+    post: { tags: [Admin Catalog], summary: Unpublish (revokes active playback sessions), parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /admin/catalog/content/{id}/archive:
+    post: { tags: [Admin Catalog], summary: Archive, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /admin/catalog/genres:
+    post: { tags: [Admin Catalog], summary: 'Create genre (permission: taxonomy:write)', requestBody: { content: { application/json: { example: { name: Musical } } } }, responses: { '201': { description: Created }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /admin/catalog/genres/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    patch: { tags: [Admin Catalog], summary: Rename genre, responses: { '200': { description: OK } } }
+    delete: { tags: [Admin Catalog], summary: Delete genre, responses: { '204': { description: Deleted } } }
+  /admin/catalog/categories:
+    post: { tags: [Admin Catalog], summary: Create category, requestBody: { content: { application/json: { example: { name: Festivals, description: Festival picks } } } }, responses: { '201': { description: Created } } }
+  /admin/catalog/categories/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    patch: { tags: [Admin Catalog], summary: Update category, responses: { '200': { description: OK } } }
+    delete: { tags: [Admin Catalog], summary: Delete category, responses: { '204': { description: Deleted } } }
+
+  /media/uploads:
+    post:
+      tags: [Media]
+      summary: 'Initiate an upload (permission: media:upload). Validates type/size and reserves a storage key.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [contentId, filename, mimeType, sizeBytes], properties: { contentId: { type: string, format: uuid }, filename: { type: string }, mimeType: { type: string, enum: [video/mp4, video/quicktime, video/webm, video/x-matroska] }, sizeBytes: { type: integer } } }, example: { contentId: 2c8f..., filename: halcyon.mp4, mimeType: video/mp4, sizeBytes: 1511628 } } }
+      responses:
+        '201': { description: Upload reserved, content: { application/json: { example: { data: { asset: { id: 7b30..., status: UPLOADING }, upload: { method: PUT, url: /api/v1/media/uploads/7b30.../file, expiresAt: '2026-12-03T12:30:00Z' } } } } } }
+        '413': { description: FILE_TOO_LARGE }
+        '422': { description: UNSUPPORTED_MEDIA_TYPE / INVALID_TARGET }
+  /media/uploads/{id}/file:
+    put:
+      tags: [Media]
+      summary: Upload bytes (streamed, size-capped, SHA-256 hashed, magic-byte sniffed)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: Stored, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Asset' } } } } } }
+        '409': { description: UPLOAD_NOT_OPEN }
+        '410': { description: UPLOAD_EXPIRED }
+        '413': { description: FILE_TOO_LARGE }
+        '422': { description: INVALID_MEDIA / EMPTY_UPLOAD, content: { application/json: { example: { error: { code: INVALID_MEDIA, message: File content is not a recognised video container } } } } }
+  /media/uploads/{id}/complete:
+    post:
+      tags: [Media]
+      summary: Complete upload and enqueue processing (idempotent — repeated calls return the same job)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '202': { description: Job created, content: { application/json: { example: { data: { created: true, job: { id: baa0..., status: QUEUED, attempts: 0, maxAttempts: 3 } } } } } }
+        '200': { description: Already completed; existing job returned }
+        '409': { description: UPLOAD_INCOMPLETE }
+        '422': { description: SIZE_MISMATCH }
+  /media/assets:
+    get: { tags: [Media], summary: 'List assets (permission: media:read)', parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string } }, { name: contentId, in: query, schema: { type: string, format: uuid } }], responses: { '200': { description: OK } } }
+  /media/assets/{id}:
+    get: { tags: [Media], summary: Asset detail with renditions and jobs, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /media/assets/{id}/reprocess:
+    post: { tags: [Media], summary: 'Create a new processing job (permission: jobs:manage). 409 DUPLICATE_JOB if one is active.', parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '202': { description: Queued }, '409': { description: DUPLICATE_JOB / INVALID_STATE } } }
+  /media/jobs:
+    get: { tags: [Media], summary: List processing jobs with status counts in meta.stats, parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED] } }], responses: { '200': { description: OK } } }
+  /media/jobs/{id}:
+    get: { tags: [Media], summary: Job detail, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Job' } } } } } } } }
+  /media/jobs/{id}/retry:
+    post: { tags: [Media], summary: 'Retry a FAILED job (permission: jobs:manage)', parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '202': { description: Re-queued }, '409': { description: INVALID_STATE / DUPLICATE_JOB } } }
+  /media/jobs/{id}/cancel:
+    post: { tags: [Media], summary: Cancel a QUEUED job, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK }, '409': { description: INVALID_STATE } } }
+  /media/images:
+    post: { tags: [Media], summary: 'Upload poster/backdrop image (JPEG/PNG/WebP ≤5MB, permission: content:write)', requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }, responses: { '201': { description: Created, content: { application/json: { example: { data: { key: images/1c2d....jpg, url: /api/v1/media/images/1c2d....jpg } } } } }, '422': { description: INVALID_IMAGE } } }
+  /media/images/{name}:
+    get: { tags: [Media], security: [], summary: Public artwork image, parameters: [{ name: name, in: path, required: true, schema: { type: string } }], responses: { '200': { description: Image } } }
+  /media/thumbnails/{assetId}:
+    get: { tags: [Media], security: [], summary: Asset thumbnail (JPEG), parameters: [{ name: assetId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: Image }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /media/artwork/{slug}/{kind}:
+    get: { tags: [Media], security: [], summary: Procedurally generated SVG poster/backdrop, parameters: [{ name: slug, in: path, required: true, schema: { type: string } }, { name: kind, in: path, required: true, schema: { type: string, enum: [poster.svg, backdrop.svg] } }], responses: { '200': { description: SVG } } }
+
+  /playback/sessions:
+    post:
+      tags: [Playback]
+      summary: Authorize playback — checks publication, media readiness, subscription entitlement, device ownership and concurrent-stream limit
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [contentId, deviceId], properties: { contentId: { type: string, format: uuid }, deviceId: { type: string, minLength: 8, description: Stable per-browser device key }, deviceName: { type: string } } }, example: { contentId: 55582a66-c91a-4366-bf1e-21fee3182e91, deviceId: device-laptop-001, deviceName: Chrome on macOS } } }
+      responses:
+        '201': { description: Granted, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PlaybackGrant' } } } } } }
+        '403': { description: ENTITLEMENT_REQUIRED / DEVICE_REVOKED, content: { application/json: { example: { error: { code: ENTITLEMENT_REQUIRED, message: A Premium subscription is required to watch this title } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: CONCURRENT_STREAM_LIMIT, content: { application/json: { example: { error: { code: CONCURRENT_STREAM_LIMIT, message: Your Premium plan allows 2 simultaneous streams., details: { maxStreams: 2, activeSessions: [{ id: '...', deviceName: TV, title: Iron Raga }] } } } } } }
+        '422': { description: NOT_PLAYABLE / MEDIA_NOT_READY }
+    get: { tags: [Playback], summary: My recent playback sessions, responses: { '200': { description: OK } } }
+  /playback/sessions/{id}/heartbeat:
+    post:
+      tags: [Playback]
+      summary: Sync progress, re-check entitlement, refresh playback token (every 30 s)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/Progress' }, { type: object, properties: { deviceId: { type: string }, playing: { type: boolean } } }] }, example: { positionSec: 42.5, durationSec: 5400, clientTs: '2026-12-03T12:00:00Z', deviceId: device-laptop-001, playing: true } } } }
+      responses: { '200': { description: New token + progress result }, '403': { description: DEVICE_MISMATCH / SESSION_NOT_ACTIVE / ENTITLEMENT_REQUIRED (session revoked) }, '404': { $ref: '#/components/responses/NotFound' } }
+  /playback/sessions/{id}/end:
+    post: { tags: [Playback], summary: End a session (optionally with final progress), parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /playback/stream/{sessionId}/{label}:
+    get:
+      tags: [Playback]
+      security: [{ playbackToken: [] }]
+      summary: Protected media bytes. Every request (incl. each Range request) re-validates token, session, device binding and CURRENT entitlement.
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: label, in: path, required: true, schema: { type: string, example: 720p } }
+        - { name: token, in: query, required: true, schema: { type: string } }
+        - { name: Range, in: header, schema: { type: string, example: bytes=0-1048575 } }
+      responses:
+        '200': { description: Full file }
+        '206': { description: Partial content }
+        '401': { description: PLAYBACK_TOKEN_MISSING / PLAYBACK_TOKEN_EXPIRED / PLAYBACK_TOKEN_INVALID }
+        '403': { description: PLAYBACK_SESSION_REVOKED / ENTITLEMENT_REQUIRED (expired subscriber replay) / PLAYBACK_TOKEN_MISMATCH / QUALITY_NOT_ALLOWED, content: { application/json: { example: { error: { code: ENTITLEMENT_REQUIRED, message: Your subscription does not include this title } } } } }
+        '416': { description: RANGE_NOT_SATISFIABLE }
+  /playback/progress/{contentId}:
+    parameters: [{ name: contentId, in: path, required: true, schema: { type: string, format: uuid } }]
+    put: { tags: [Playback], summary: Sync progress outside a session (last-writer-wins by clientTs), requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Progress' } } } }, responses: { '200': { description: 'applied=false when the update was stale', content: { application/json: { example: { data: { applied: false, positionSec: 12, completed: false } } } } } } }
+    delete: { tags: [Playback], summary: Remove from continue watching, responses: { '204': { description: Removed } } }
+  /playback/continue-watching:
+    get: { tags: [Playback], summary: In-progress titles, responses: { '200': { description: OK } } }
+  /playback/history:
+    get: { tags: [Playback], summary: Watch history, parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { description: OK } } }
+    delete: { tags: [Playback], summary: Clear watch history, responses: { '204': { description: Cleared } } }
+  /playback/devices:
+    get: { tags: [Playback], summary: My devices, responses: { '200': { description: OK } } }
+  /playback/devices/{id}/revoke:
+    post: { tags: [Playback], summary: Sign a device out of playback (revokes its sessions), parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /playback/devices/{id}/restore:
+    post: { tags: [Playback], summary: Re-allow a revoked device, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+
+  /library/favorites:
+    get: { tags: [Library], summary: My List, responses: { '200': { description: OK } } }
+  /library/favorites/{contentId}:
+    parameters: [{ name: contentId, in: path, required: true, schema: { type: string, format: uuid } }]
+    put: { tags: [Library], summary: Add to My List (idempotent), responses: { '200': { description: OK } } }
+    delete: { tags: [Library], summary: Remove from My List, responses: { '200': { description: OK } } }
+  /library/playlists:
+    get: { tags: [Library], summary: My playlists, responses: { '200': { description: OK } } }
+    post: { tags: [Library], summary: Create playlist, requestBody: { content: { application/json: { example: { name: Weekend Sci-Fi, description: Space and signals } } } }, responses: { '201': { description: Created }, '409': { description: PLAYLIST_EXISTS } } }
+  /library/playlists/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get: { tags: [Library], summary: Playlist with items (404 for other users' playlists), responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { tags: [Library], summary: Rename/describe, responses: { '200': { description: OK } } }
+    delete: { tags: [Library], summary: Delete playlist, responses: { '204': { description: Deleted } } }
+  /library/playlists/{id}/items:
+    post: { tags: [Library], summary: Add title, parameters: [{ $ref: '#/components/parameters/IdPath' }], requestBody: { content: { application/json: { example: { contentId: 55582a66-c91a-4366-bf1e-21fee3182e91 } } } }, responses: { '201': { description: Added }, '409': { description: ALREADY_IN_PLAYLIST / PLAYLIST_FULL } } }
+  /library/playlists/{id}/items/{contentId}:
+    delete: { tags: [Library], summary: Remove title, parameters: [{ $ref: '#/components/parameters/IdPath' }, { name: contentId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '204': { description: Removed } } }
+  /library/playlists/{id}/order:
+    put: { tags: [Library], summary: Reorder (must contain exactly the playlist items), parameters: [{ $ref: '#/components/parameters/IdPath' }], requestBody: { content: { application/json: { example: { contentIds: ['...', '...'] } } } }, responses: { '200': { description: OK }, '409': { description: ORDER_MISMATCH } } }
+
+  /subscriptions/plans:
+    get: { tags: [Subscriptions], security: [], summary: Plans, responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Plan' } } } } } } } } }
+  /subscriptions/me:
+    get: { tags: [Subscriptions], summary: Current entitlement and latest subscription, responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { entitlement: { $ref: '#/components/schemas/Entitlement' }, subscription: { $ref: '#/components/schemas/Subscription' } } } } } } } } } }
+  /subscriptions/me/history:
+    get: { tags: [Subscriptions], summary: Subscription events and payments, responses: { '200': { description: OK } } }
+  /subscriptions/checkout:
+    post:
+      tags: [Subscriptions]
+      summary: Subscribe via the payment SANDBOX (idempotent per Idempotency-Key)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [planCode], properties: { planCode: { type: string }, paymentMethod: { type: string, enum: [pm_sandbox_success, pm_sandbox_decline, pm_sandbox_timeout] } } }, example: { planCode: PREMIUM_MONTHLY, paymentMethod: pm_sandbox_success } } } }
+      responses:
+        '201': { description: Paid & activated }
+        '200': { description: Replay of an earlier request with the same key (no new charge) }
+        '402': { description: PAYMENT_DECLINED }
+        '409': { description: ALREADY_SUBSCRIBED / FREE_PLAN }
+        '502': { description: PAYMENT_PROVIDER_ERROR (payment stays PENDING; retry with the same key or await webhook) }
+  /subscriptions/renew:
+    post: { tags: [Subscriptions], summary: Renewal simulation (extends from current period end), parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { content: { application/json: { example: { paymentMethod: pm_sandbox_success } } } }, responses: { '200': { description: Renewed }, '402': { description: PAYMENT_DECLINED }, '409': { description: NOTHING_TO_RENEW } } }
+  /subscriptions/cancel:
+    post: { tags: [Subscriptions], summary: Cancel (access continues until period end), responses: { '200': { description: OK }, '409': { description: NO_ACTIVE_SUBSCRIPTION } } }
+  /subscriptions/resume:
+    post: { tags: [Subscriptions], summary: Resume a cancelled subscription before it ends, responses: { '200': { description: OK }, '409': { description: NOTHING_TO_RESUME } } }
+  /payments/webhook:
+    post:
+      tags: [Subscriptions]
+      security: []
+      summary: Sandbox provider webhook (HMAC-SHA256 signature in X-Sandbox-Signature `t=<unix>,v1=<hex>`; idempotent by event id)
+      parameters: [{ name: X-Sandbox-Signature, in: header, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { example: { id: evt_001, type: payment.succeeded, data: { paymentId: '...', providerRef: sbx_ch_123 } } } } }
+      responses: { '200': { description: Received (duplicate=true for replays) }, '400': { description: INVALID_SIGNATURE } }
+
+  /admin/subscriptions:
+    get: { tags: [Support], summary: 'Search subscriptions (permission: subscriptions:manage)', parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string }, description: email or name } ], responses: { '200': { description: OK } } }
+  /admin/subscriptions/grant:
+    post: { tags: [Support], summary: Grant a complimentary subscription, requestBody: { content: { application/json: { example: { userId: '...', planCode: PREMIUM_MONTHLY, days: 7, reason: Outage goodwill } } } }, responses: { '201': { description: Granted }, '409': { description: ALREADY_SUBSCRIBED } } }
+  /admin/subscriptions/{id}/events:
+    get: { tags: [Support], summary: Subscription event history, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /admin/subscriptions/{id}/extend:
+    post: { tags: [Support], summary: Extend by N days, parameters: [{ $ref: '#/components/parameters/IdPath' }], requestBody: { content: { application/json: { example: { days: 3, reason: Billing issue } } } }, responses: { '200': { description: OK } } }
+  /admin/subscriptions/{id}/expire:
+    post: { tags: [Support], summary: Expire now (demo/incident drill) — revokes the user's playback sessions, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK }, '409': { description: INVALID_STATE } } }
+  /admin/subscriptions/{id}/cancel:
+    post: { tags: [Support], summary: Cancel on behalf of the user, parameters: [{ $ref: '#/components/parameters/IdPath' }], responses: { '200': { description: OK } } }
+  /admin/playback/sessions:
+    get: { tags: [Support], summary: 'Playback sessions (permission: sessions:manage)', parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string } }, { name: userId, in: query, schema: { type: string, format: uuid } }], responses: { '200': { description: OK } } }
+  /admin/playback/sessions/{id}/revoke:
+    post: { tags: [Support], summary: Revoke a playback session, parameters: [{ $ref: '#/components/parameters/IdPath' }], requestBody: { content: { application/json: { example: { reason: Suspected account sharing } } } }, responses: { '200': { description: OK }, '409': { description: INVALID_STATE } } }
+  /admin/users:
+    get: { tags: [Support], summary: 'Users (permission: users:read)', parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: q, in: query, schema: { type: string } }, { name: role, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+    post: { tags: [Support], summary: 'Create staff/user account (permission: users:manage)', requestBody: { content: { application/json: { example: { email: new.editor@streamsphere.dev, displayName: New Editor, role: CONTENT_EDITOR, password: Editor@123 } } } }, responses: { '201': { description: Created } } }
+  /admin/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get: { tags: [Support], summary: User 360 (entitlement, subscriptions, sessions, devices), responses: { '200': { description: OK } } }
+    patch: { tags: [Support], summary: 'Change role/status (permission: users:manage) — invalidates existing tokens', requestBody: { content: { application/json: { example: { role: MEDIA_OPS } } } }, responses: { '200': { description: OK }, '403': { description: SELF_MODIFICATION } } }
+
+  /recommendations:
+    get:
+      tags: [Insights]
+      security: [{}, { bearerAuth: [] }]
+      summary: Personalized ranking from the FastAPI service; popularity fallback for new/anonymous users or when the service is unavailable
+      parameters: [{ name: limit, in: query, schema: { type: integer, maximum: 30, default: 12 } }]
+      responses: { '200': { description: OK, content: { application/json: { example: { data: { strategy: personalized, source: analytics-service, items: [{ id: '...', title: Static Bloom, score: 0.71, reasons: [Because you watch Sci Fi] }] } } } } } }
+  /admin/analytics/overview:
+    get: { tags: [Insights], summary: 'KPIs + viewing analytics (permission: analytics:read); degraded=true if the analytics service is down', parameters: [{ name: days, in: query, schema: { type: integer, default: 30 } }], responses: { '200': { description: OK } } }
+  /admin/audit:
+    get: { tags: [Insights], summary: 'Audit log (permission: audit:read)', parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }, { name: action, in: query, schema: { type: string }, description: prefix match e.g. playback. }, { name: severity, in: query, schema: { type: string, enum: [INFO, WARN, SECURITY] } }], responses: { '200': { description: OK } } }
+  /admin/emails:
+    get: { tags: [Insights], summary: Development email outbox, responses: { '200': { description: OK } } }
+  /admin/system/status:
+    get: { tags: [Insights], summary: Dependency health (DB, Redis, storage, media service) and job backlog, responses: { '200': { description: OK } } }
+  /admin/maintenance/sweep:
+    post: { tags: [Insights], summary: Run the subscription expiry/auto-renew sweep now, responses: { '200': { description: OK, content: { application/json: { example: { data: { renewed: 1, expired: 2, sessionsExpired: 0 } } } } } } }
+  /admin/maintenance/recover-jobs:
+    post: { tags: [Insights], summary: Re-queue jobs stuck in RUNNING (worker crash recovery), requestBody: { content: { application/json: { example: { olderThanMinutes: 30 } } } }, responses: { '200': { description: OK } } }
