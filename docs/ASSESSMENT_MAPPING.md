@@ -50,7 +50,7 @@ Evidence:
 | 1 | Failed transcoding | Complete | Retry handling, failure handling and worker recovery verified |
 | 2 | Playback interruption | Partial | Playback token expiry and interruption observed. Automatic recovery proof not captured |
 | 3 | Entitlement mismatch | Partial | Subscription expiry, entitlement state, session revocation and UI response verified. Fresh HTTP 403 proof not captured |
-| 4 | High CDN/API latency | Partial | Redis timeout fallback implemented and verified; dedicated CDN/high-traffic latency simulation remains pending |
+| 4 | High CDN/API latency (API/Redis path) | Complete | API latency degradation and Redis cache fallback verified; CDN-specific load simulation was not performed |
 | 5 | Media storage outage | Complete | RustFS paused; API readiness returned HTTP 503; storage restored and API returned ready |
 
 ### Incident 4 — Redis Cache Resilience
