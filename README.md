@@ -314,3 +314,47 @@ The separate `.github/workflows/deploy.yml` is a manually triggered deployment t
 **Default branch:** `main`
 
 StreamSphere is a locally runnable technical assessment project that demonstrates full-stack application design, transactional data modeling, background media processing, subscription lifecycle management, server-side playback authorization, automated testing and a multi-job CI pipeline.
+
+## Final Assessment Progress — December 5, 2026
+
+### Assessment 10 — Git Workflow
+
+Status: **Completed**
+
+- Protected main branch workflow configured.
+- Pull request-based changes used instead of direct feature commits to main.
+- Required CI checks used for pull request validation.
+- Assessment 10 Git workflow documentation updated.
+- Documentation workflow changes merged through PR #1.
+
+### Assessment 15 — Incident Management
+
+| Incident | Status | Verified outcome |
+|---|---|---|
+| Failed transcoding | Complete | Retry/failure handling and worker recovery verified |
+| Playback interruption | Partial | Playback token expiry and interruption observed; automatic recovery proof remains pending |
+| Entitlement mismatch | Partial | Expired subscription, revoked session and Premium Required UI verified; fresh HTTP 403 evidence remains pending |
+| High CDN/API latency | Partial | Redis cache resilience verified; dedicated CDN/high-traffic latency testing remains pending |
+| Media storage outage | Complete | RustFS outage detected with HTTP 503; readiness returned after storage recovery |
+
+### Latest Reliability Improvements
+
+**Redis cache timeout fallback**
+- Added a 1,000 ms command timeout to the API cache Redis client.
+- Verified catalog API availability while Redis was paused.
+- Verified Redis restoration with PONG.
+- API regression suite: 80 tests passed across 7 test files.
+- Merged through PR #2.
+
+**Object storage readiness**
+- Updated MinioStorage.ping() to perform a fresh bucket availability check.
+- Verified API readiness returned HTTP 503 during RustFS outage.
+- Restored RustFS and verified API readiness returned ready.
+- API regression suite: 80 tests passed across 7 test files.
+- Merged through PR #3.
+
+### Deployment Status
+
+No production deployment was performed. The project was built, tested and verified locally using Docker Compose. Deployment-related configuration remains available in the repository for future use.
+
+Detailed incident evidence is available under `docs/evidence/`.
