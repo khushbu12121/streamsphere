@@ -90,7 +90,11 @@ class MinioStorage implements Storage {
     return this.client.getObject(this.bucket, safeKey(key));
   }
   async remove(key: string) { await this.ensure(); await this.client.removeObject(this.bucket, safeKey(key)); }
-  async ping() { await this.ensure(); return true; }
+  async ping() {
+    const exists = await this.client.bucketExists(this.bucket);
+    if (!exists) throw new Error(`Storage bucket "${this.bucket}" is unavailable`);
+    return true;
+  }
 }
 
 export const storage: Storage =
