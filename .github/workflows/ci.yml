@@ -131,10 +131,13 @@ jobs:
       - name: npm audit (high+ in production deps)
         run: npm audit --omit=dev --audit-level=high
       - name: pip-audit
+        if: always()
         run: pip install pip-audit && pip-audit -r apps/analytics/requirements.txt
       - name: Secret scan (gitleaks)
+        if: always()
         uses: gitleaks/gitleaks-action@v2
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Filesystem vulnerability & misconfiguration scan (Trivy)
+        if: always()
         uses: aquasecurity/trivy-action@v0.36.0
         with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "HIGH,CRITICAL", ignore-unfixed: true, exit-code: "1" }
