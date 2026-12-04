@@ -7,7 +7,11 @@ let client: Redis | null = null;
 export function getRedis(): Redis | null {
   if (!config.CACHE_ENABLED && config.QUEUE_MODE !== 'bullmq') return null;
   if (!client) {
-    client = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null, enableOfflineQueue: true });
+    client = new Redis(config.REDIS_URL, {
+      maxRetriesPerRequest: null,
+      enableOfflineQueue: true,
+      commandTimeout: 1000,
+    });
     client.on('error', (err) => logger.warn({ err: err.message }, 'redis error'));
   }
   return client;
