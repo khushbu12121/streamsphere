@@ -22,8 +22,12 @@ from .schemas import AnalyticsRequest, PathRequest, ProcessRequest, ProcessRespo
 logging.basicConfig(level=logging.INFO, format='{"time":"%(asctime)s","level":"%(levelname)s","service":"streamsphere-media","msg":"%(message)s"}')
 log = logging.getLogger("streamsphere-media")
 
-app = FastAPI(title="StreamSphere Media & Analytics Service", version="1.0.0",
-              description="Internal service. All /v1 endpoints require the X-Internal-Token header.")
+app = FastAPI(
+    title="StreamSphere Media & Analytics Service",
+    version="1.0.0",
+    description="Internal service. All /v1 endpoints require the X-Internal-Token header.",
+    telemetry={"logs": False},
+)
 
 
 def require_token(x_internal_token: str | None = Header(default=None), settings: Settings = Depends(get_settings)) -> Settings:
