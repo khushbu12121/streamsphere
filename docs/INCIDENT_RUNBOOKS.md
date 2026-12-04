@@ -82,3 +82,51 @@ Bandwidth → put a CDN in front of public artwork/static; scale API replicas be
 | Fix + PR | |
 | Regression test | file / test name |
 | Prevention | alert / guardrail / runbook update |
+
+
+## Executed Incident Evidence — December 5, 2026
+
+### Redis Cache Interruption
+
+**Observed issue:** Redis commands could remain pending while the Redis service was interrupted.
+
+**Implementation:** The API cache Redis client now uses a 1,000 ms command timeout. Cache failures continue through the existing cache-miss fallback.
+
+**Execution record:**
+- Redis paused temporarily with `docker compose pause redis`.
+- Catalog endpoint `/api/v1/catalog/home` returned HTTP 200.
+- Observed response time: 1.19 seconds.
+- Response size: 60,157 bytes.
+- Redis restored with `docker compose unpause redis`.
+- Redis health confirmed with PONG.
+
+**Verification:** API tests passed, 80/80.
+
+Evidence: `docs/evidence/INCIDENT_4_REDIS_CACHE_FALLBACK.md`
+
+### RustFS Object Storage Interruption
+
+The Compose service is named `minio`, but the configured image is `rustfs/rustfs:latest`.
+
+**Observed issue:** Storage readiness initially reused a cached successful bucket initialization check and incorrectly reported storage as healthy during an outage.
+
+**Implementation:** `MinioStorage.ping()` now performs a fresh bucket availability check using `bucketExists()`.
+
+**Execution record:**
+- RustFS paused temporarily with `docker compose pause minio`.
+- API readiness endpoint returned HTTP 503 during the outage.
+- RustFS restored with `docker compose unpause minio`.
+- RustFS container returned to healthy.
+- API readiness returned to ready after recovery.
+
+**Verification:** API TypeScript check passed and API tests passed, 80/80.
+
+Evidence: `docs/evidence/INCIDENT_5_STORAGE_OUTAGE.md`
+
+### Safety and Recovery Notes
+
+- These tests used temporary pause/unpause operations.
+- No Docker volumes were deleted.
+- No buckets or stored media objects were deleted.
+- The main `streamsphere` database was not reset.
+- No production deployment was performed.
