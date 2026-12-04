@@ -22,7 +22,6 @@
   "engines": {
     "node": ">=20"
   },
-  "overrides": {},
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12"
   }
